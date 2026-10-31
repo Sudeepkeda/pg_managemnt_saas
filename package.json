@@ -1,0 +1,17 @@
+{
+  "name": "pg-manager",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev:api": "npm run dev -w @pg/api",
+    "dev:web": "npm run dev -w @pg/web",
+    "dev:mobile": "npm run start -w @pg/mobile",
+    "seed": "npm run seed -w @pg/api",
+    "test": "npm test -w @pg/shared && npm test -w @pg/api",
+    "typecheck": "npm run typecheck -w @pg/shared && npm run typecheck -w @pg/api && npm run typecheck -w @pg/web && npm run typecheck -w @pg/mobile",
+    "build:web": "npm run build -w @pg/web",
+    "build:api": "npm run build -w @pg/api"
+  },
+  "engines": { "node": ">=20" }
+}

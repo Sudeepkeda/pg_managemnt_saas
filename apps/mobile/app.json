@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "PG Manager",
+    "slug": "pg-manager",
+    "scheme": "pgmanager",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.pgmanager.app",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Choose payment screenshots, complaint photos and bills to upload.",
+        "NSCameraUsageDescription": "Take photos of bills and complaints to upload."
+      }
+    },
+    "android": {
+      "package": "com.pgmanager.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0F5C50",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-sharing",
+      "expo-image-picker"
+    ]
+  }
+}
