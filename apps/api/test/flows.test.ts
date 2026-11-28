@@ -1,7 +1,7 @@
 import { addDays, addMonthsToPeriod, periodOf, todayIST } from '@pg/shared';
 import { eq } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { invoices, tenants } from '../src/db/schema';
+import { invoices, students, tenants } from '../src/db/schema';
 import { runDailyJobs } from '../src/services/jobs';
 import { addStudent, createHarness, nextPhone, ok, pngForm, setupOwner, utr, type Harness } from './helpers';
 
@@ -12,6 +12,9 @@ let h: Harness;
 beforeAll(async () => {
   h = await createHarness();
 });
+
+/** Due on the last day of the month (31 is clamped), so this month's invoice is never overdue whatever day the tests run. */
+const dueAtMonthEnd = (studentId: string) => h.db.update(students).set({ rentDueDay: 31 }).where(eq(students.id, studentId));
 
 const PROFILE = {
   name: 'Asha Rao', dob: '2003-04-05', gender: 'Female', permanentAddress: '12 MG Road', city: 'Pune', state: 'Maharashtra', occupation: 'Student', institution: 'COEP',
@@ -172,6 +175,7 @@ describe('UPI payment verification', () => {
   it('does not count a student claim as collected until the owner approves it', async () => {
     const owner = await setupOwner(h, 'Claim');
     const s = await addStudent(h, owner);
+    await dueAtMonthEnd(s.student.id);
     await generate(owner);
     const invoice = await invoiceOf(owner.token, s.student.id);
 
@@ -195,6 +199,7 @@ describe('UPI payment verification', () => {
   it('marks partial approval and keeps a history of decisions', async () => {
     const owner = await setupOwner(h, 'Partial');
     const s = await addStudent(h, owner);
+    await dueAtMonthEnd(s.student.id);
     await generate(owner);
     const invoice = await invoiceOf(owner.token, s.student.id);
     const claim = await ok(submitProof(s.token, invoice.id, 900000), 201);
@@ -274,6 +279,7 @@ describe('advances', () => {
   it('lists advances separately from rent and applies them to an invoice', async () => {
     const owner = await setupOwner(h, 'Advance');
     const s = await addStudent(h, owner);
+    await dueAtMonthEnd(s.student.id);
     await generate(owner);
     await ok(h.call('POST', '/payments', owner.token, { studentId: s.student.id, kind: 'advance', amount: 500000, method: 'cash', paymentDate: today }), 201);
 
