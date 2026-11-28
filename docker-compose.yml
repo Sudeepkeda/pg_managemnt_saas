@@ -1,0 +1,20 @@
+services:
+  api:
+    build:
+      context: .
+      target: api
+    env_file: .env
+    volumes:
+      - ${UPLOADS_DIR:-./.uploads}:/var/lib/pgmanager   # uploaded files are kept here
+      - ${CERTS_DIR:-./certs}:/certs:ro                 # AWS RDS SSL certificate
+    restart: always
+
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - "80:80"
+    depends_on:
+      - api
+    restart: always
