@@ -61,6 +61,114 @@ To start again with fresh data, stop the API, delete `apps/api/.data` and run th
 npm test
 ```
 
+## AWS Deployment & DevOps
+
+The application is deployed on AWS using a Docker-based architecture with automated CI/CD, managed PostgreSQL, monitoring and scheduled backups.
+
+### Architecture
+
+```text
+                 Users
+                   |
+              HTTP :80
+                   |
+             AWS EC2 (Ubuntu)
+                   |
+              Docker Compose
+                   |
+          +--------+--------+
+          |                 |
+       Nginx             API
+      (Web app)       (Hono API)
+          |                 |
+          +--------+--------+
+                   |
+             AWS RDS
+             PostgreSQL
+             (Private)
+                   |
+             S3 Backups
+          (Private Bucket)
+```
+
+### AWS Infrastructure
+
+| Service | Implementation |
+|---|---|
+| Amazon EC2 | Ubuntu application server |
+| Amazon VPC | Custom VPC with public and private subnets |
+| Security Groups | Restricted SSH, HTTP and database access |
+| Amazon RDS | Managed PostgreSQL 16 |
+| Amazon S3 | Database and uploaded-file backups |
+| IAM | EC2 instance role for AWS service access |
+| AWS Systems Manager | Remote server management and deployment commands |
+| Amazon CloudWatch | EC2 CPU and status-check monitoring |
+| Amazon SNS | Email notifications for infrastructure alarms |
+
+### Containerization
+
+- Multi-stage Dockerfile for API and web builds.
+- Docker Compose manages application containers.
+- Nginx serves the production web build and forwards API requests.
+- Containers use restart policies for automatic restart.
+
+### CI/CD Pipeline
+
+GitHub Actions automates testing, building and deployment.
+
+Pipeline stages:
+
+1. Checkout application source code.
+2. Install dependencies using `npm ci`.
+3. Execute automated tests.
+4. Build API and web applications.
+5. Trigger deployment on EC2 using AWS Systems Manager.
+6. Pull the latest code from the main branch.
+7. Rebuild and restart Docker containers.
+8. Verify deployment using the API health endpoint.
+
+The pipeline uses GitHub repository secrets for AWS credentials.
+
+### Database and Backup Strategy
+
+- Amazon RDS PostgreSQL is used as the production database.
+- RDS is deployed privately within the VPC.
+- Database connections use SSL certificate verification.
+- A Bash script performs PostgreSQL database dumps using `pg_dump`.
+- Uploaded application files are archived using TAR and GZIP.
+- Backups are uploaded to a private S3 bucket using server-side encryption (AES-256).
+- Cron schedules automated backups daily at 2:00 AM IST.
+- Backup execution logs are stored on the EC2 server.
+- Backup integrity and database restoration have been tested using a separate PostgreSQL database.
+
+### Monitoring and Alerting
+
+CloudWatch alarms monitor:
+
+- EC2 CPU utilization exceeding 70%.
+- EC2 instance status-check failures.
+
+SNS delivers alarm notifications through email.
+
+### Current Deployment Limitations
+
+The current deployment is an infrastructure and application demonstration, not a public production launch.
+
+- HTTPS and a custom domain are not configured yet.
+- A production SMS/OTP provider is not configured.
+- The current deployment uses HTTP.
+- Production secrets and demo credentials must be reviewed before real users are onboarded.
+
+### Future Improvements
+
+- Configure a custom domain and HTTPS.
+- Integrate an SMS provider with DLT-compliant OTP delivery.
+- Move file uploads to Amazon S3.
+- Introduce Terraform for infrastructure as code.
+- Use Amazon ECR for container image management.
+- Add an Application Load Balancer and Auto Scaling when required.
+- Configure automated backup retention and recovery procedures.
+
 ## How the important rules work
 
 - **Tenant isolation:** every query is scoped to the logged-in user's tenant, and staff are further limited to their assigned PGs. Student routes take the student from the session, never from the request. Another tenant's records return 404.
