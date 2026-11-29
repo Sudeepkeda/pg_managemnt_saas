@@ -1,0 +1,110 @@
+
+name: Test and Deploy to AWS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test and Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci --workspace=@pg/shared --workspace=@pg/api --workspace=@pg/web --include-workspace-root
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build API and web
+        run: npm run build:api && npm run build:web
+
+  deploy:
+    name: Deploy to EC2 through SSM
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: Send deployment command
+        id: deploy
+        shell: bash
+        run: |
+          REMOTE_COMMAND='sudo -iu ubuntu bash -lc "cd /home/ubuntu/app && git pull --ff-only origin main && docker compose up -d --build && docker image prune -f && sleep 15 && curl -fsS http://localhost/api/health"'
+
+          PARAMETERS=$(jq -n --arg command "$REMOTE_COMMAND" \
+            '{commands:["set -e", $command]}')
+
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "i-0b56de1e88b7dab07" \
+            --document-name "AWS-RunShellScript" \
+            --comment "GitHub Actions deployment" \
+            --parameters "$PARAMETERS" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "command_id=$COMMAND_ID" >> "$GITHUB_OUTPUT"
+          echo "Deployment command: $COMMAND_ID"
+
+      - name: Wait for deployment
+        env:
+          COMMAND_ID: ${{ steps.deploy.outputs.command_id }}
+        shell: bash
+        run: |
+          INSTANCE_ID="i-0b56de1e88b7dab07"
+
+          for attempt in $(seq 1 60); do
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+
+            echo "Deployment status: $STATUS"
+
+            if [ "$STATUS" = "Success" ]; then
+              aws ssm get-command-invocation \
+                --command-id "$COMMAND_ID" \
+                --instance-id "$INSTANCE_ID" \
+                --query "StandardOutputContent" \
+                --output text
+              exit 0
+            fi
+
+            case "$STATUS" in
+              Failed|TimedOut|Cancelled|Cancelling|DeliveryTimedOut|ExecutionTimedOut|Undeliverable|Terminated|InvalidPlatform|AccessDenied)
+                aws ssm get-command-invocation \
+                  --command-id "$COMMAND_ID" \
+                  --instance-id "$INSTANCE_ID" \
+                  --query "[Status,StandardOutputContent,StandardErrorContent]" \
+                  --output text
+                exit 1
+                ;;
+            esac
+
+            sleep 10
+          done
+
+          echo "Deployment did not finish within 10 minutes."
+          exit 1
